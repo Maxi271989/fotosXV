@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mis 15 - Allegra | Subí tus fotos</title>
+  <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Playfair+Display:wght@500;600&family=Montserrat:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      background: #fdf9f8;
+      display: flex; justify-content: center; align-items: center;
+      min-height: 100vh; margin: 0; padding: 20px;
+      font-family: 'Montserrat', sans-serif; color: #3a2d32;
+    }
+    .card {
+      background: #ffffff;
+      border: 1.5px solid #d9b5be;
+      border-radius: 16px;
+      padding: 36px 24px;
+      width: 100%; max-width: 400px;
+      text-align: center;
+      box-shadow: 0 12px 30px rgba(180, 130, 145, 0.12);
+    }
+    h1 { font-family: 'Great Vibes', cursive; font-size: 46px; font-weight: normal; margin: 0; color: #2b2124; line-height: 1; }
+    .subtitle { font-family: 'Playfair Display', serif; font-size: 13px; letter-spacing: 3px; text-transform: uppercase; color: #8c6b74; margin: 6px 0 24px; }
+    p { font-size: 13.5px; color: #5c4b50; margin-bottom: 22px; line-height: 1.5; }
+    input[type="text"] {
+      width: 100%; padding: 12px 14px; border: 1px solid #e3c8cf;
+      border-radius: 10px; margin-bottom: 14px; font-size: 14px; outline: none;
+    }
+    .btn-file {
+      background: #e8c3cc; color: #2b2124; padding: 14px 20px;
+      border-radius: 10px; display: block; font-weight: 500; font-size: 14px;
+      cursor: pointer; margin-bottom: 14px; transition: 0.2s;
+    }
+    input[type="file"] { display: none; }
+    #fileCount { font-size: 13px; color: #7a5c65; margin-bottom: 14px; }
+    button#uploadBtn {
+      width: 100%; background: #2b2124; color: #ffffff; border: none;
+      padding: 14px; border-radius: 10px; font-size: 14px; font-weight: 500;
+      letter-spacing: 0.5px; cursor: pointer; display: none;
+    }
+    button:disabled { opacity: 0.6; }
+    #status { margin-top: 16px; font-size: 13.5px; font-weight: 500; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Allegra</h1>
+    <div class="subtitle">Mis 15</div>
+    <p>Elegí una o varias fotos de la noche para enviármelas de forma privada.</p>
+
+    <input type="text" id="guestName" placeholder="Tu nombre (opcional)">
+
+    <label class="btn-file" for="photoInput">Elegir o sacar fotos</label>
+    <input type="file" id="photoInput" accept="image/*" multiple>
+
+    <div id="fileCount"></div>
+    <button id="uploadBtn" onclick="uploadPhotos()">Subir fotos</button>
+    <div id="status"></div>
+  </div>
+
+  <script>
+    const SCRIPT_URL = "PEGAR_AQUI_LA_URL_DE_APPS_SCRIPT";
+    const photoInput = document.getElementById('photoInput');
+    const fileCount = document.getElementById('fileCount');
+    const uploadBtn = document.getElementById('uploadBtn');
+    const statusDiv = document.getElementById('status');
+
+    photoInput.addEventListener('change', () => {
+      const count = photoInput.files.length;
+      if (count > 0) {
+        fileCount.innerText = count === 1 ? "1 foto seleccionada" : `${count} fotos seleccionadas`;
+        uploadBtn.style.display = 'block';
+        statusDiv.innerText = "";
+      } else {
+        fileCount.innerText = "";
+        uploadBtn.style.display = 'none';
+      }
+    });
+
+    function toBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(',')[1]);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function uploadPhotos() {
+      const files = Array.from(photoInput.files);
+      if (!files.length) return;
+
+      uploadBtn.disabled = true;
+      const guestName = document.getElementById('guestName').value.trim();
+      let successCount = 0;
+
+      for (let i = 0; i < files.length; i++) {
+        statusDiv.style.color = "#5c4b50";
+        statusDiv.innerText = `Subiendo foto ${i + 1} de ${files.length}...`;
+        try {
+          const base64Data = await toBase64(files[i]);
+          await fetch(SCRIPT_URL, {
+            method: "POST",
+            body: JSON.stringify({
+              base64: base64Data,
+              mimeType: files[i].type || "image/jpeg",
+              name: guestName
+            })
+          });
+          successCount++;
+        } catch (err) {
+          console.error(err);
+        }
+      }
+
+      if (successCount === files.length) {
+        statusDiv.style.color = "#2e7d32";
+        statusDiv.innerText = successCount === 1
+          ? "¡Foto subida con éxito! Gracias por compartirla."
+          : `¡Listo! Se subieron las ${successCount} fotos.`;
+      } else {
+        statusDiv.style.color = "#b74141";
+        statusDiv.innerText = `Se subieron ${successCount} de ${files.length} fotos. Probá de nuevo con las que faltaron.`;
+      }
+
+      photoInput.value = "";
+      fileCount.innerText = "";
+      uploadBtn.style.display = "none";
+      uploadBtn.disabled = false;
+    }
+  </script>
+</body>
+</html>
