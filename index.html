@@ -32,7 +32,10 @@
     .btn-file {
       background: #e8c3cc; color: #2b2124; padding: 14px 20px;
       border-radius: 10px; display: block; font-weight: 500; font-size: 14px;
-      cursor: pointer; margin-bottom: 14px; transition: 0.2s;
+      cursor: pointer; margin-bottom: 12px; transition: 0.2s;
+    }
+    .btn-gallery {
+      background: #f3dfe4;
     }
     input[type="file"] { display: none; }
     #fileCount { font-size: 13px; color: #7a5c65; margin-bottom: 14px; }
@@ -42,18 +45,23 @@
       letter-spacing: 0.5px; cursor: pointer; display: none;
     }
     button:disabled { opacity: 0.6; }
-    #status { margin-top: 16px; font-size: 13.5px; font-weight: 500; }
+    #status { margin-top: 16px; font-size: 13.5px; font-weight: 500; line-height: 1.4; }
   </style>
 </head>
 <body>
   <div class="card">
     <h1>Allegra</h1>
     <div class="subtitle">Mis 15</div>
-    <p>Elegí una o varias fotos de la noche para enviármelas de forma privada.</p>
+    <p>Sacá una foto o elegí varias de tu galería para enviármelas de forma privada.</p>
 
     <input type="text" id="guestName" placeholder="Tu nombre (opcional)">
 
-    <label class="btn-file" for="photoInput">Elegir o sacar fotos</label>
+    <!-- Botón 1: Abre la cámara directo en Redmi, Samsung y iPhone -->
+    <label class="btn-file" for="cameraInput">📸 Sacar foto ahora</label>
+    <input type="file" id="cameraInput" accept="image/*" capture="environment">
+
+    <!-- Botón 2: Abre la galería permitiendo elegir varias fotos -->
+    <label class="btn-file btn-gallery" for="photoInput">🖼️ Elegir varias de la galería</label>
     <input type="file" id="photoInput" accept="image/*" multiple>
 
     <div id="fileCount"></div>
@@ -63,13 +71,26 @@
 
   <script>
     const SCRIPT_URL = "PEGAR_AQUI_LA_URL_DE_APPS_SCRIPT";
+    const cameraInput = document.getElementById('cameraInput');
     const photoInput = document.getElementById('photoInput');
     const fileCount = document.getElementById('fileCount');
     const uploadBtn = document.getElementById('uploadBtn');
     const statusDiv = document.getElementById('status');
 
+    let selectedFiles = [];
+
+    cameraInput.addEventListener('change', () => {
+      selectedFiles = Array.from(cameraInput.files);
+      updateFileStatus();
+    });
+
     photoInput.addEventListener('change', () => {
-      const count = photoInput.files.length;
+      selectedFiles = Array.from(photoInput.files);
+      updateFileStatus();
+    });
+
+    function updateFileStatus() {
+      const count = selectedFiles.length;
       if (count > 0) {
         fileCount.innerText = count === 1 ? "1 foto seleccionada" : `${count} fotos seleccionadas`;
         uploadBtn.style.display = 'block';
@@ -78,7 +99,7 @@
         fileCount.innerText = "";
         uploadBtn.style.display = 'none';
       }
-    });
+    }
 
     function toBase64(file) {
       return new Promise((resolve, reject) => {
@@ -90,43 +111,54 @@
     }
 
     async function uploadPhotos() {
-      const files = Array.from(photoInput.files);
-      if (!files.length) return;
+      if (!selectedFiles.length) return;
 
       uploadBtn.disabled = true;
       const guestName = document.getElementById('guestName').value.trim();
       let successCount = 0;
+      let lastError = "";
 
-      for (let i = 0; i < files.length; i++) {
+      for (let i = 0; i < selectedFiles.length; i++) {
         statusDiv.style.color = "#5c4b50";
-        statusDiv.innerText = `Subiendo foto ${i + 1} de ${files.length}...`;
+        statusDiv.innerText = `Subiendo foto ${i + 1} de ${selectedFiles.length}...`;
         try {
-          const base64Data = await toBase64(files[i]);
-          await fetch(SCRIPT_URL, {
+          const base64Data = await toBase64(selectedFiles[i]);
+          const response = await fetch(SCRIPT_URL, {
             method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
             body: JSON.stringify({
               base64: base64Data,
-              mimeType: files[i].type || "image/jpeg",
+              mimeType: selectedFiles[i].type || "image/jpeg",
               name: guestName
             })
           });
-          successCount++;
+
+          const result = await response.json();
+          if (result.status === "success") {
+            successCount++;
+          } else {
+            lastError = result.message || "Error al guardar en Drive";
+          }
         } catch (err) {
           console.error(err);
+          lastError = err.message || "Error de conexión";
         }
       }
 
-      if (successCount === files.length) {
+      if (successCount === selectedFiles.length) {
         statusDiv.style.color = "#2e7d32";
         statusDiv.innerText = successCount === 1
           ? "¡Foto subida con éxito! Gracias por compartirla."
           : `¡Listo! Se subieron las ${successCount} fotos.`;
       } else {
         statusDiv.style.color = "#b74141";
-        statusDiv.innerText = `Se subieron ${successCount} de ${files.length} fotos. Probá de nuevo con las que faltaron.`;
+        statusDiv.innerText = `Se subieron ${successCount} de ${selectedFiles.length} fotos.` +
+          (lastError ? `\nDetalle: ${lastError}` : " Probá de nuevo.");
       }
 
+      cameraInput.value = "";
       photoInput.value = "";
+      selectedFiles = [];
       fileCount.innerText = "";
       uploadBtn.style.display = "none";
       uploadBtn.disabled = false;
